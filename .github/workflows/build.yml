@@ -43,6 +43,7 @@ jobs:
   macos:
     needs: test
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { runner: macos-14, arch: apple-silicon }
