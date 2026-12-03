@@ -30,8 +30,10 @@ jobs:
       - name: Build installer
         working-directory: packaging
         run: |
-          choco install innosetup -y --no-progress
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows-installer.iss
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc windows-installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: CueScribe-Windows
@@ -43,8 +45,9 @@ jobs:
       matrix:
         include:
           - { runner: macos-14, arch: apple-silicon }
-          - { runner: macos-13, arch: intel }
+          - { runner: macos-15-intel, arch: intel }
     runs-on: ${{ matrix.runner }}
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,7 +66,7 @@ jobs:
           path: dist/*.dmg
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: always() && startsWith(github.ref, 'refs/tags/') && needs.windows.result == 'success'
     needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -71,4 +74,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
       - uses: softprops/action-gh-release@v2
-        with: { files: out/* }
+        with:
+          files: out/*
+          body: |
+            **Windows:** download `CueScribe-Setup-*.exe` and run it.
+            **Mac:** download the `.dmg` for your chip (Apple Silicon = M1-M4), open it and drag CueScribe to Applications.
+            See the README for how to use it with Serato, rekordbox, Traktor and VirtualDJ.
