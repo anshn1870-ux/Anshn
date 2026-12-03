@@ -23,6 +23,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-lyrics", action="store_true")
     ap.add_argument("--model", default="base", help="tiny | base | small | medium, or a folder with a downloaded model")
     ap.add_argument("--language", default=None, help="e.g. en, es, hi (default: auto)")
+    ap.add_argument("--live", action="store_true", help="stay connected: cue new tracks as you add them (Ctrl+C to stop)")
     ap.add_argument("--dry-run", action="store_true", help="analyse and print cues, write nothing")
     a = ap.parse_args(argv)
 
@@ -48,6 +49,20 @@ def main(argv=None) -> int:
         for c in an.cues:
             m, s = divmod(c.time, 60)
             print(f"      {int(m):02d}:{s:05.2f}  {c.kind:6s}  {c.name(a.names)}")
+
+    if a.live:
+        from .live import LiveConnector
+        opts = Options(max_cues=a.max_cues, mode="replace" if a.replace else "fill", name_fmt=a.names,
+                       lyrics=not a.no_lyrics, lyrics_model=a.model, language=a.language)
+        lc = LiveConnector([(k, p) for k, p in targets], opts, on_result=show,
+                           on_status=lambda st: print("   " + " | ".join(st.values())))
+        lc.start()
+        try:
+            while lc.is_alive():
+                lc.join(1)
+        except KeyboardInterrupt:
+            lc.stop()
+        return 0
 
     opts = Options(max_cues=a.max_cues, mode="replace" if a.replace else "fill", name_fmt=a.names,
                    lyrics=not a.no_lyrics, lyrics_model=a.model, language=a.language, dry_run=a.dry_run)

@@ -66,6 +66,39 @@ class Job:
             if hint:
                 c.hint = hint
 
+    def load_transcriber(self):
+        if not self.options.lyrics:
+            return None
+        try:
+            from .lyrics import LyricsTranscriber
+            return LyricsTranscriber(self.options.lyrics_model, log=self.log)
+        except Exception as e:
+            self.log(f"Lyrics disabled ({e}); cues will be named by section.")
+            return None
+
+    def analyse(self, path: str, transcriber=None) -> TrackAnalysis:
+        """Analyse one file (or load it from the cache)."""
+        opts = self.options
+        cpath = os.path.join(cache_dir(), _cache_key(path, opts) + ".json")
+        if os.path.exists(cpath):
+            with open(cpath, encoding="utf-8") as fh:
+                a = TrackAnalysis.from_dict(json.load(fh))
+            a.path = path
+            return a
+        self.log(f"Analysing {os.path.basename(path)}")
+        y = load_audio(path, SR)
+        words, y16 = None, None
+        if transcriber is not None:
+            import librosa
+            y16 = librosa.resample(y, orig_sr=SR, target_sr=16000)
+            words = transcriber.transcribe(y16, opts.language)
+        a = analyze_track(path, opts.max_cues, words=words, y=y, log=self.log)
+        if transcriber is not None and words:
+            self._refine_hints(a, transcriber, y16, opts.language)
+        with open(cpath, "w", encoding="utf-8") as fh:
+            json.dump(a.to_dict(), fh)
+        return a
+
     def run(self) -> dict[str, TrackAnalysis]:
         opts = self.options
         tracks: dict[str, str] = {}
@@ -84,13 +117,7 @@ class Job:
         if missing:
             self.log(f"Skipping {missing} tracks whose files are missing/offline.")
 
-        transcriber = None
-        if opts.lyrics and paths:
-            try:
-                from .lyrics import LyricsTranscriber
-                transcriber = LyricsTranscriber(opts.lyrics_model, log=self.log)
-            except Exception as e:
-                self.log(f"Lyrics disabled ({e}); cues will be named by section.")
+        transcriber = self.load_transcriber() if paths else None
 
         results: dict[str, TrackAnalysis] = {}
         for i, path in enumerate(paths):
@@ -99,25 +126,8 @@ class Job:
                 break
             name = os.path.basename(path)
             self.progress(i, len(paths), name)
-            cpath = os.path.join(cache_dir(), _cache_key(path, opts) + ".json")
             try:
-                if os.path.exists(cpath):
-                    with open(cpath, encoding="utf-8") as fh:
-                        a = TrackAnalysis.from_dict(json.load(fh))
-                    a.path = path
-                else:
-                    self.log(f"Analysing {name}")
-                    y = load_audio(path, SR)
-                    words = None
-                    if transcriber is not None:
-                        import librosa
-                        y16 = librosa.resample(y, orig_sr=SR, target_sr=16000)
-                        words = transcriber.transcribe(y16, opts.language)
-                    a = analyze_track(path, opts.max_cues, words=words, y=y, log=self.log)
-                    if transcriber is not None and words:
-                        self._refine_hints(a, transcriber, y16, opts.language)
-                    with open(cpath, "w", encoding="utf-8") as fh:
-                        json.dump(a.to_dict(), fh)
+                a = self.analyse(path, transcriber)
             except Exception as e:
                 self.log(f"  ! {name}: {e}")
                 continue

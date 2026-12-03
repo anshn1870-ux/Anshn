@@ -20,7 +20,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"CueScribe {__version__} — automatic hot cues")
-        self.geometry("980x700")
+        self.geometry("980x780")
         self.minsize(820, 560)
         self.q: queue.Queue = queue.Queue()
         self.job: Job | None = None
@@ -89,6 +89,16 @@ class App(tk.Tk):
         self.stop.pack(side="left", padx=8)
         self.status = ttk.Label(run, text="Ready")
         self.status.pack(side="left", padx=8)
+        live = ttk.LabelFrame(self, text="3. Live Connect: stay connected while you DJ", padding=10)
+        live.pack(fill="x", padx=14, pady=6)
+        self.live_btn = ttk.Button(live, text="Connect live", style="Accent.TButton", command=self._toggle_live)
+        self.live_btn.pack(side="left", anchor="n")
+        self.live_status = ttk.Label(live, justify="left", text=(
+            "Off. When connected, CueScribe sees which DJ app is open and cues every track you add.\n"
+            "Serato and rekordbox get the cues straight away; Traktor and VirtualDJ get them when you quit them."))
+        self.live_status.pack(side="left", padx=12, anchor="w")
+        self.live = None
+
         self.bar = ttk.Progressbar(self, mode="determinate")
         self.bar.pack(fill="x", padx=14, pady=4)
 
@@ -186,6 +196,32 @@ class App(tk.Tk):
             self.job.stop_event.set()
             self.status.configure(text="Stopping after current track…")
 
+    # ------------------------------------------------------------ live connect
+    def _toggle_live(self):
+        if self.live is not None:
+            self.live.stop()
+            self.live = None
+            self.live_btn.configure(text="Connect live")
+            self.go.configure(state="normal")
+            self.live_status.configure(text="Disconnected.")
+            return
+        chosen = [l for l in self.libraries if l["var"].get()]
+        if not chosen:
+            messagebox.showwarning("CueScribe", "Pick at least one library.")
+            return
+        from .live import LiveConnector
+        opts = Options(max_cues=int(self.max_cues.get()), mode=self.mode.get(), name_fmt=self.names.get(),
+                       lyrics=self.lyrics.get(), lyrics_model=self.model.get())
+        self.live_labels = {l["path"]: APP_LABELS[l["key"]] for l in chosen}
+        self.live = LiveConnector([(l["key"], l["path"]) for l in chosen], opts,
+                                  log=lambda s: self.q.put(("log", s)),
+                                  on_status=lambda st: self.q.put(("live", st)),
+                                  on_result=lambda a: self.q.put(("result", a)))
+        self.live.start()
+        self.live_btn.configure(text="Disconnect")
+        self.go.configure(state="disabled")
+        self.live_status.configure(text="Connecting… reading your libraries.")
+
     # ---------------------------------------------------------- queue → widgets
     def _log(self, s):
         self.logbox.insert("end", s + "\n")
@@ -207,6 +243,10 @@ class App(tk.Tk):
                     for c in a.cues:
                         m, s = divmod(c.time, 60)
                         self.tree.insert(node, "end", text="", values=("", f"{int(m)}:{s:05.2f}", c.kind, c.name(self.names.get())))
+                elif kind == "live":
+                    if self.live is not None:
+                        self.live_status.configure(text="\n".join(
+                            f"● {self.live_labels.get(loc, '?')}: {txt}" for loc, txt in val.items()))
                 elif kind == "done":
                     self.go.configure(state="normal")
                     self.stop.configure(state="disabled")

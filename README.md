@@ -51,6 +51,24 @@ The first time you use lyric naming, CueScribe downloads its speech-recognition 
    * **Preview only**: analyse the tracks and show the cues without writing anything.
 5. Click **Analyse & set cues**.
 
+## Live Connect (stay connected while you DJ)
+
+Click **Connect live** (or run `CueScribe --auto --live`). CueScribe stays open next to
+your DJ software. It sees which DJ app is running, watches its library, and cues every
+track you add automatically, with no button to press.
+
+| App | When the new cues appear |
+|---|---|
+| **Serato DJ** | Straight away. Serato reads cues from the file when you load the track. |
+| **rekordbox** | The `_cuescribe.xml` bridge updates straight away. Re-export your collection when you add tracks, then click *rekordbox xml* in the sidebar and import the new ones. |
+| **Traktor / VirtualDJ** | Queued while the app is open, because both rewrite their library when they quit and would erase anything written meanwhile. CueScribe writes them a few seconds after you quit, and they're there next time you open it. |
+
+The first time you connect, CueScribe also works through any tracks it hasn't cued yet
+in the background. It remembers what it has done (`~/.cuescribe/live_state.json`).
+
+**Why not a plugin?** Serato, rekordbox and Traktor have no plugin system for
+third-party software. Live Connect is the closest thing that works with all of them.
+
 ### Per-app notes
 
 | App | How CueScribe connects | After running |

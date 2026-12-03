@@ -5,3 +5,4 @@ soundfile>=0.12
 mutagen>=1.47
 faster-whisper>=1.0.3
 av>=12
+psutil>=5.9

@@ -23,4 +23,4 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="CueScribe",
 coll = COLLECT(exe, a.binaries, a.datas, name="CueScribe")
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="CueScribe.app", icon=icon, bundle_identifier="app.cuescribe",
-                 info_plist={"NSHighResolutionCapable": True, "CFBundleShortVersionString": "1.0.0"})
+                 info_plist={"NSHighResolutionCapable": True, "CFBundleShortVersionString": "1.1.0"})
