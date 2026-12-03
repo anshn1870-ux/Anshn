@@ -1,0 +1,74 @@
+name: Build installers
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Freeze app
+        working-directory: packaging
+        run: pyinstaller --noconfirm --distpath ..\dist --workpath ..\build cuescribe.spec
+      - name: Build installer
+        working-directory: packaging
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows-installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CueScribe-Windows
+          path: dist/CueScribe-Setup-*.exe
+
+  macos:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-14, arch: apple-silicon }
+          - { runner: macos-13, arch: intel }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Freeze app
+        working-directory: packaging
+        run: pyinstaller --noconfirm --distpath ../dist --workpath ../build cuescribe.spec
+      - name: Build DMG
+        run: |
+          mkdir -p dmg && cp -R dist/CueScribe.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname CueScribe -srcfolder dmg -ov -format UDZO dist/CueScribe-macOS-${{ matrix.arch }}.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CueScribe-macOS-${{ matrix.arch }}
+          path: dist/*.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with: { files: out/* }
