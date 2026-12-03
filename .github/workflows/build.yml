@@ -31,6 +31,7 @@ jobs:
       - name: Build installer
         working-directory: packaging
         run: |
+          $env:CUESCRIBE_VERSION = (Select-String -Path ..\cuescribe\__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc windows-installer.iss
